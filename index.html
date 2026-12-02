@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>lakeside-pixel-art-by.hanpen</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #0b0d0f;
+      color: #c3cdd2;
+      font-family: Consolas, "Courier New", monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding: 8px;
+    }
+    .container {
+      width: 100%;
+      max-width: 800px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .audio-bar {
+      width: 100%;
+      background: #14171a;
+      border: 1px solid #262b30;
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .audio-bar input[type="text"] {
+      flex: 1;
+      min-width: 160px;
+      background: #0b0d0f;
+      border: 1px solid #2e343b;
+      color: #e2e8f0;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .audio-bar input[type="text"]:focus {
+      border-color: #68b578;
+    }
+    .audio-bar button, .file-label {
+      background: #23282e;
+      color: #d8e2dc;
+      border: 1px solid #363d45;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+    .audio-bar button:hover, .file-label:hover {
+      background: #2f363e;
+    }
+    .audio-bar button.active-btn {
+      background: #22543d;
+      border-color: #2f855a;
+      color: #c6f6d5;
+    }
+    #audio-status {
+      font-size: 11px;
+      color: #f6e05e;
+      width: 100%;
+      margin-top: 2px;
+    }
+    .volume-control {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #0b0d0f;
+      border: 1px solid #2e343b;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #c3cdd2;
+    }
+    .volume-control input[type="range"] {
+      width: 75px;
+      cursor: pointer;
+      accent-color: #68b578;
+    }
+    canvas#display {
+      width: 100%;
+      height: auto;
+      max-height: 88vh;
+      aspect-ratio: 800 / 860;
+      border-radius: 6px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
+      background: #0e1012;
+      display: block;
+    }
+    
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Bar Kontrol Musik & Suara Alam -->
+    <div class="audio-bar">
+      <button class="active-btn" id="btn-melody">🎵 Backsound: OFF</button>
+      <div class="volume-control" title="Atur Volume Backsound">
+        <span>🔊</span>
+        <input type="range" id="mp3-volume" min="0" max="1" step="0.01" value="0.4" />
+        <span id="vol-text">40%</span>
+      </div>
+      <button id="btn-ambient">🍃 Angin & Burung: OFF</button>
+      <input type="text" id="mp3-url" placeholder="Tempel link .mp3" />
+      <button id="btn-play-url">▶ Putar Link</button>
+      <label class="file-label" for="mp3-file">📁 Pilih MP3</label>
+      <input type="file" id="mp3-file" accept="audio/*" style="display:none" />
+      <div id="audio-status">♪ Ketuk layar di mana saja untuk menyalakan musik & suara alam otomatis</div>
+    </div>
+
+    <!-- Pemutar MP3 Eksternal/Lokal -->
+    <audio id="custom-audio" src="C418 - Aria Math (Minecraft Volume Beta).mp3" loop preload="auto"></audio>
+
+    <!-- Kanvas Utama Animasi -->
+    <canvas id="display" width="800" height="860"></canvas>
+  </div>
+
+<script>
+// ==============================================================================
+// PART 1: WEB AUDIO SYNTHESIZER (ANGIN & BURUNG) + PEMUTAR MP3 UTAMA
+// ==============================================================================
+let audioCtx = null;
+let ambientOn = false;
+let customAudioPlaying = false;
+
+let masterAmbientGain = null;
+let birdTimer = null;
+
+function initAudioContext() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // Setup Angin Sepoi-Sepoi
+    const bufferSize = audioCtx.sampleRate * 4;
+    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+      b6 = white * 0.115926;
+    }
+
+    const windSource = audioCtx.createBufferSource();
+    windSource.buffer = noiseBuffer;
+    windSource.loop = true;
+
+    const windFilter = audioCtx.createBiquadFilter();
+    windFilter.type = "bandpass";
+    windFilter.frequency.value = 340;
+    windFilter.Q.value = 1.4;
+
+    const lfo = audioCtx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 0.14;
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 160;
+    lfo.connect(lfoGain);
+    lfoGain.connect(windFilter.frequency);
+
+    const windGain = audioCtx.createGain();
+    windGain.gain.value = 0.55;
+
+    masterAmbientGain = audioCtx.createGain();
+    masterAmbientGain.gain.value = 0.0;
+
+    windSource.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(masterAmbientGain);
+    masterAmbientGain.connect(audioCtx.destination);
+
+    windSource.start(0);
+    lfo.start(0);
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+}
+
+function playBirdChirp() {
+  if (!ambientOn || !audioCtx || audioCtx.state !== "running") return;
+  const now = audioCtx.currentTime;
+  const notes = 1 + Math.floor(Math.random() * 3);
+  const baseFreq = 2200 + Math.random() * 1400;
+
+  for (let n = 0; n < notes; n++) {
+    const start = now + n * (0.11 + Math.random() * 0.08);
+    const dur = 0.07 + Math.random() * 0.06;
+    const osc = audioCtx.createOscillator();
+    const chirpGain = audioCtx.createGain();
+
+    osc.type = "sine";
+    const fStart = baseFreq + (Math.random() * 400 - 200);
+    const fPeak = fStart + 500 + Math.random() * 700;
+    const fEnd = fStart - 250;
+
+    osc.frequency.setValueAtTime(fStart, start);
+    osc.frequency.exponentialRampToValueAtTime(fPeak, start + dur * 0.45);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(800, fEnd), start + dur);
+
+    chirpGain.gain.setValueAtTime(0.0001, start);
+    chirpGain.gain.linearRampToValueAtTime(0.06 + Math.random() * 0.04, start + dur * 0.25);
+    chirpGain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+    osc.connect(chirpGain);
+    chirpGain.connect(masterAmbientGain);
+    osc.start(start);
+    osc.stop(start + dur + 0.01);
+  }
+  birdTimer = setTimeout(playBirdChirp, 1800 + Math.random() * 3400);
+}
+
+function setAmbient(state) {
+  initAudioContext();
+  ambientOn = state;
+  masterAmbientGain.gain.setTargetAtTime(ambientOn ? 0.65 : 0.0, audioCtx.currentTime, 0.35);
+  clearTimeout(birdTimer);
+  const btn = document.getElementById("btn-ambient");
+  if (ambientOn) {
+    birdTimer = setTimeout(playBirdChirp, 500);
+    btn.textContent = "🍃 Angin & Burung: ON";
+    btn.classList.add("active-btn");
+  } else {
+    btn.textContent = "🍃 Angin & Burung: OFF";
+    btn.classList.remove("active-btn");
+  }
+}
+
+// Tombol Angin & Burung
+document.getElementById("btn-ambient").addEventListener("click", (e) => {
+  e.stopPropagation();
+  setAmbient(!ambientOn);
+});
+
+// Tombol ON/OFF Backsound MP3
+document.getElementById("btn-melody").addEventListener("click", (e) => {
+  e.stopPropagation();
+  /// Pengatur Volume Backsound MP3
+  const volumeSlider = document.getElementById("mp3-volume");
+  const volText = document.getElementById("vol-text");
+  const customAudioEl = document.getElementById("custom-audio");
+
+  function syncVolume() {
+    const vol = parseFloat(volumeSlider.value);
+    customAudioEl.volume = vol;
+    volText.textContent = `${Math.round(vol * 100)}%`;
+  }
+
+  // Sinkronkan volume awal
+  syncVolume();
+
+  // Cegah sentuhan pada slider dianggap sebagai "klik layar" untuk autoStart
+  volumeSlider.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+  });
+
+  volumeSlider.addEventListener("input", (e) => {
+    e.stopPropagation();
+    syncVolume();
+  });
+  const audioEl = document.getElementById("custom-audio");
+  const btn = document.getElementById("btn-melody");
+  const statusEl = document.getElementById("audio-status");
+
+  if (audioEl.paused) {
+    audioEl.play().then(() => {
+      customAudioPlaying = true;
+      btn.textContent = "🎵 Backsound: ON";
+      btn.classList.add("active-btn");
+      statusEl.textContent = "♪ Backsound MP3 aktif";
+      statusEl.style.color = "#7dc387";
+    }).catch(() => {
+      statusEl.textContent = "⚠ Gagal memutar: Pastikan file MP3 ada & namanya benar";
+      statusEl.style.color = "#fc8181";
+    });
+  } else {
+    audioEl.pause();
+    customAudioPlaying = false;
+    btn.textContent = "🎵 Backsound: OFF";
+    btn.classList.remove("active-btn");
+    statusEl.textContent = "♪ Backsound MP3 dijeda";
+    statusEl.style.color = "#a0aec0";
+  }
+});
+
+// Putar dari URL MP3/Audio langsung
+document.getElementById("btn-play-url").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const url = document.getElementById("mp3-url").value.trim();
+  const audioEl = document.getElementById("custom-audio");
+  const btn = document.getElementById("btn-melody");
+  const statusEl = document.getElementById("audio-status");
+  if (!url) {
+    statusEl.textContent = "⚠ Masukkan link file .mp3 atau klik 'Pilih MP3' dari perangkat";
+    statusEl.style.color = "#fc8181";
+    return;
+  }
+  audioEl.src = url;
+  audioEl.play().then(() => {
+    customAudioPlaying = true;
+    btn.textContent = "🎵 Backsound: ON";
+    btn.classList.add("active-btn");
+    statusEl.textContent = "♪ Memutar audio dari link";
+    statusEl.style.color = "#7dc387";
+  }).catch(() => {
+    statusEl.textContent = "⚠ Link tidak dapat diputar langsung (gunakan file .mp3 lokal)";
+    statusEl.style.color = "#fc8181";
+  });
+});
+
+// Putar dari file MP3 di perangkat (PC / HP)
+document.getElementById("mp3-file").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const audioEl = document.getElementById("custom-audio");
+  const btn = document.getElementById("btn-melody");
+  const statusEl = document.getElementById("audio-status");
+  audioEl.src = URL.createObjectURL(file);
+  audioEl.play().then(() => {
+    customAudioPlaying = true;
+    btn.textContent = "🎵 Backsound: ON";
+    btn.classList.add("active-btn");
+    statusEl.textContent = `♪ Memutar: ${file.name}`;
+    statusEl.style.color = "#7dc387";
+  });
+});
+
+/// Otomatis menyalakan Backsound MP3 + Angin & Burung saat layar di-tap/klik pertama kali
+function autoStartAudioOnTouch(e) {
+  // Abaikan jika yang diklik adalah tombol kontrol atau slider volume
+  if (e.target.closest(".audio-bar")) return;
+
+  const audioEl = document.getElementById("custom-audio");
+  const btn = document.getElementById("btn-melody");
+  const statusEl = document.getElementById("audio-status");
+
+  if (!ambientOn) {
+    setAmbient(true);
+  }
+
+  if (audioEl.paused) {
+    const vol = parseFloat(document.getElementById("mp3-volume").value);
+    audioEl.volume = vol;
+
+    audioEl.play().then(() => {
+      customAudioPlaying = true;
+      btn.textContent = "🎵 Backsound: ON";
+      btn.classList.add("active-btn");
+      statusEl.textContent = "♪ Backsound MP3 & suara alam aktif";
+      statusEl.style.color = "#7dc387";
+
+      // Hapus pendeteksi sentuhan hanya SETELAH audio berhasil menyala
+      window.removeEventListener("click", autoStartAudioOnTouch);
+      window.removeEventListener("touchstart", autoStartAudioOnTouch);
+    }).catch((err) => {
+      statusEl.textContent = "⚠ Ketuk layar sekali lagi atau cek nama file MP3";
+      statusEl.style.color = "#fc8181";
+      console.error("Audio error:", err);
+    });
+  }
+}
+
+window.addEventListener("click", autoStartAudioOnTouch);
+window.addEventListener("touchstart", autoStartAudioOnTouch, { passive: true });
+
+// ==============================================================================
+// KONFIGURASI MATRIKS & PALET WARNA CERAH (BRIGHT & VIBRANT)
+// ==============================================================================
+const GRID_W = 160, GRID_H = 128;
+const DOT_PITCH = 5;
+const SCENE_W = GRID_W * DOT_PITCH; // 800
+const SCENE_H = GRID_H * DOT_PITCH; // 640
+const CODE_H = 220;
+const SCREEN_W = SCENE_W;
+const SCREEN_H = SCENE_H + CODE_H;  // 860
+const FPS = 30;
+
+const T_SEASON = 6.5;
+const T_CHANGE = 3.2;
+const T_STEP = T_SEASON + T_CHANGE;
+const LOOP = T_STEP * 3.0;
+const TAU = Math.PI * 2.0;
+
+const SEASON_LABELS = ["summer", "autumn", "winter"];
+
+const SKY_TOP = [
+  [0.24, 0.52, 0.72],
+  [0.36, 0.34, 0.48],
+  [0.44, 0.52, 0.64]
+];
+
+const SKY_HOR = [
+  [0.68, 0.88, 0.84],
+  [0.88, 0.66, 0.46],
+  [0.76, 0.84, 0.92]
+];
+
+const FAR_TREE = [
+  [0.16, 0.34, 0.28],
+  [0.34, 0.24, 0.18],
+  [0.36, 0.42, 0.50]
+];
+
+const WATER_FAR = [
+  [0.36, 0.68, 0.74],
+  [0.48, 0.58, 0.64],
+  [0.56, 0.66, 0.74]
+];
+
+const WATER_NEAR = [
+  [0.12, 0.34, 0.46],
+  [0.18, 0.29, 0.38],
+  [0.26, 0.36, 0.48]
+];
+
+const GRASS_SUN = [
+  [0.58, 0.78, 0.24],
+  [0.82, 0.62, 0.20],
+  [0.88, 0.92, 0.98]
+];
+
+const GRASS_SHADE = [
+  [0.14, 0.28, 0.12],
+  [0.22, 0.18, 0.10],
+  [0.44, 0.52, 0.64]
+];
+
+const GRASS_EDGE = [
+  [0.32, 0.48, 0.18],
+  [0.46, 0.34, 0.15],
+  [0.64, 0.72, 0.82]
+];
+
+const LEAF_PAL = [
+  [[0.08, 0.22, 0.06], [0.20, 0.46, 0.11], [0.44, 0.70, 0.17], [0.72, 0.90, 0.28]],
+  [[0.30, 0.09, 0.02], [0.66, 0.21, 0.04], [0.92, 0.44, 0.07], [1.00, 0.74, 0.18]],
+  [[0.54, 0.62, 0.72], [0.70, 0.78, 0.86], [0.84, 0.89, 0.95], [0.96, 0.98, 1.00]]
+];
+
+const BARK_DARK = [0.15, 0.11, 0.08];
+const BARK_MID  = [0.32, 0.23, 0.16];
+const BARK_RIM  = [0.58, 0.46, 0.30];
+const ROPE_LIT  = [0.78, 0.70, 0.56];
+const ROPE_SHD  = [0.42, 0.36, 0.28];
+const SEAT_COL  = [0.62, 0.42, 0.24];
+const SNOW_LIT  = [0.94, 0.97, 1.00];
+const BEAM_COL  = [1.00, 0.94, 0.74];
+const SPARK_COL = [1.00, 0.98, 0.88];
+const KOMOREBI_COL = [1.00, 0.95, 0.68];
+
+const FAR = 68.0;
+const NEAR = 98.0;
+const SWING_PERIOD = 4.4;
+const ROPES = [74.0, 90.0];
+const SEAT_Y = 93.0;
+
+function mulberry32(seed) {
+  return function() {
+    let t = seed += 0x6D2B79F5;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randNormal(rng, mean, std) {
+  const u1 = Math.max(1e-7, rng());
+  const u2 = rng();
+  const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(TAU * u2);
+  return mean + z0 * std;
+}
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+function smoother(x) {
+  x = clamp(x, 0.0, 1.0);
+  return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
+}
+
+function wind(t) {
+  return 0.75 * Math.sin(TAU * (t / 7.6) + 0.5) + 0.35 * Math.sin(TAU * (t / 3.4));
+}
+
+function seasons(t) {
+  const lt = t % LOOP;
+  const k = Math.floor(lt / T_STEP);
+  const rem = lt - k * T_STEP;
+  const m = rem > T_SEASON ? smoother((rem - T_SEASON) / T_CHANGE) : 0.0;
+  const w = [0.0, 0.0, 0.0];
+  w[k % 3] = 1.0 - m;
+  w[(k + 1) % 3] = m;
+  return { w, idx: k % 3 };
+}
+
+function blend(w, table) {
+  return [
+    w[0] * table[0][0] + w[1] * table[1][0] + w[2] * table[2][0],
+    w[0] * table[0][1] + w[1] * table[1][1] + w[2] * table[2][1],
+    w[0] * table[0][2] + w[1] * table[1][2] + w[2] * table[2][2]
+  ];
+}
+
+function leafage(t) {
+  const lt = t % LOOP;
+  const fallStart = T_STEP + T_SEASON * 0.45;
+  const fallEnd = T_STEP * 2.0 + T_SEASON * 0.55;
+  const growStart = T_STEP * 2.0 + T_SEASON * 0.85;
+  const growEnd = LOOP;
+
+  if (lt < fallStart) return 1.0;
+  if (lt < fallEnd) return 1.0 - smoother((lt - fallStart) / (fallEnd - fallStart));
+  if (lt < growStart) return 0.0;
+  return smoother((lt - growStart) / (growEnd - growStart));
+}
+
+function snowfall(t) {
+  const lt = t % LOOP;
+  const sStart = T_STEP * 2.0 - 1.5;
+  const sPeak = T_STEP * 2.0 + T_SEASON * 0.45;
+  const sEnd = LOOP;
+
+  if (lt < sStart) return 0.0;
+  if (lt < sPeak) return smoother((lt - sStart) / (sPeak - sStart));
+  return 1.0 - smoother((lt - sPeak) / (sEnd - sPeak));
+}
+
+function cellHash(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function valueNoise2D(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3.0 - 2.0 * fx);
+  const uy = fy * fy * (3.0 - 2.0 * fy);
+
+  const a = cellHash(ix, iy);
+  const b = cellHash(ix + 1.0, iy);
+  const c = cellHash(ix, iy + 1.0);
+  const d = cellHash(ix + 1.0, iy + 1.0);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function sampleBilinear(field, sx, sy) {
+  const x0 = clamp(Math.floor(sx), 0, GRID_W - 2);
+  const y0 = clamp(Math.floor(sy), 0, GRID_H - 2);
+  const fx = clamp(sx - x0, 0.0, 1.0);
+  const fy = clamp(sy - y0, 0.0, 1.0);
+
+  const row0 = y0 * GRID_W;
+  const row1 = (y0 + 1) * GRID_W;
+  const v00 = field[row0 + x0];
+  const v10 = field[row0 + x0 + 1];
+  const v01 = field[row1 + x0];
+  const v11 = field[row1 + x0 + 1];
+  return (v00 * (1.0 - fx) + v10 * fx) * (1.0 - fy) + (v01 * (1.0 - fx) + v11 * fx) * fy;
+}
+
+function bezierCurve(pts, steps) {
+  const [p0, p1, p2, p3] = pts;
+  const out = [];
+  for (let i = 0; i < steps; i++) {
+    const s = steps > 1 ? i / (steps - 1) : 0;
+    const u = 1.0 - s;
+    const x = u*u*u*p0[0] + 3*u*u*s*p1[0] + 3*u*s*s*p2[0] + s*s*s*p3[0];
+    const y = u*u*u*p0[1] + 3*u*u*s*p1[1] + 3*u*s*s*p2[1] + s*s*s*p3[1];
+    out.push([x, y]);
+  }
+  return out;
+}
+
+function paintBranchSegment(woodMask, woodNormal, curve, r0, r1) {
+  const n = curve.length;
+  for (let i = 0; i < n; i++) {
+    const [cx, cy] = curve[i];
+    const r = r0 + (r1 - r0) * (i / Math.max(1, n - 1));
+    const r2 = r * r;
+    const minX = Math.max(0, Math.floor(cx - r - 1));
+    const maxX = Math.min(GRID_W - 1, Math.ceil(cx + r + 1));
+    const minY = Math.max(0, Math.floor(cy - r - 1));
+    const maxY = Math.min(GRID_H - 1, Math.ceil(cy + r + 1));
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const dx = x - cx;
+        const dy = y - cy;
+        if (dx * dx + dy * dy <= r2) {
+          const idx = y * GRID_W + x;
+          woodMask[idx] = 1;
+          const nx = clamp((cx - x) / Math.max(0.6, r), -1.0, 1.0);
+          const lit = nx * 0.5 + 0.5;
+          if (lit > woodNormal[idx]) woodNormal[idx] = lit;
+        }
+      }
+    }
+  }
+}
+
+class Scene {
+  constructor() {
+    const N = GRID_W * GRID_H;
+    this.shore = new Float32Array(GRID_W);
+    for (let x = 0; x < GRID_W; x++) {
+      this.shore[x] = NEAR + 2.5 * Math.sin(x * 0.06) + 1.5 * Math.cos(x * 0.14);
+    }
+
+    this.h2 = new Float32Array(N);
+    this.h3 = new Float32Array(N);
+    this.leafGrain = new Float32Array(N);
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        const idx = y * GRID_W + x;
+        this.h2[idx] = cellHash(x, y);
+        this.h3[idx] = cellHash(x + 37.0, y + 91.0);
+        this.leafGrain[idx] = valueNoise2D(x * 0.72, y * 0.72) * 0.65 + this.h2[idx] * 0.35;
+      }
+    }
+
+    this.buildOrganicTree();
+    this.buildLushSubpixelCanopy();
+  }
+
+  buildOrganicTree() {
+    const N = GRID_W * GRID_H;
+    const woodMask = new Uint8Array(N);
+    const woodNormal = new Float32Array(N);
+
+    const mainTrunk = bezierCurve([[148, 118], [141, 88], [138, 56], [144, 16]], 180);
+    paintBranchSegment(woodMask, woodNormal, mainTrunk, 14.5, 7.2);
+
+    const roots = [
+      [[145, 108], [136, 112], [128, 116], [121, 118]],
+      [[147, 112], [139, 117], [132, 121], [126, 123]],
+      [[150, 114], [153, 119], [156, 123], [159, 125]]
+    ];
+    for (const rPts of roots) {
+      paintBranchSegment(woodMask, woodNormal, bezierCurve(rPts, 50), 4.5, 1.0);
+    }
+
+    const limbs = [
+      { pts: [[140, 44], [114, 34], [84, 25], [52, 27]], r0: 3.8, r1: 1.0 },
+      { pts: [[140, 32], [116, 18], [86, 11], [54, 13]], r0: 3.2, r1: 0.9 },
+      { pts: [[142, 22], [125, 10], [105, 4], [82, 2]], r0: 2.8, r1: 0.8 },
+      { pts: [[143, 56], [128, 48], [114, 45], [102, 47]], r0: 2.2, r1: 0.7 }
+    ];
+
+    const allLimbPts = [];
+    for (const lm of limbs) {
+      const curve = bezierCurve(lm.pts, 120);
+      paintBranchSegment(woodMask, woodNormal, curve, lm.r0, lm.r1);
+      allLimbPts.push(curve);
+    }
+
+    const rng = mulberry32(77);
+    for (const curve of allLimbPts) {
+      for (let i = 16; i < curve.length; i += 10) {
+        const [bx, by] = curve[i];
+        const ang = rng() > 0.42 ? (-2.5 + rng() * 1.9) : (0.5 + rng() * 1.9);
+        const tLen = 8.0 + rng() * 9.0;
+        const tPts = [
+          [bx, by],
+          [bx + Math.cos(ang) * tLen * 0.5, by + Math.sin(ang) * tLen * 0.5],
+          [bx + Math.cos(ang + 0.25) * tLen, by + Math.sin(ang + 0.25) * tLen],
+          [bx + Math.cos(ang + 0.35) * tLen * 1.15, by + Math.sin(ang + 0.35) * tLen * 1.15]
+        ];
+        paintBranchSegment(woodMask, woodNormal, bezierCurve(tPts, 28), 0.95, 0.35);
+      }
+    }
+
+    this.wood = woodMask;
+    this.barkCol = new Float32Array(N * 3);
+
+    for (let y = 0; y < GRID_H; y++) {
+      const curveOffset = 3.0 * Math.sin(y * 0.06);
+      for (let x = 0; x < GRID_W; x++) {
+        const idx = y * GRID_W + x;
+        const furrows = Math.sin((x + curveOffset) * 1.65 + this.h2[idx] * 2.2) * 0.5 + 0.5;
+        const barkTex = clamp(0.35 + furrows * 0.65, 0.2, 1.1);
+        const lit = woodNormal[idx];
+        const rimFactor = Math.max(0.0, lit - 0.68) * 1.4;
+
+        for (let c = 0; c < 3; c++) {
+          const base = BARK_DARK[c] * (1.0 - lit) + BARK_MID[c] * lit;
+          const rim = BARK_RIM[c] * rimFactor;
+          this.barkCol[idx * 3 + c] = (base + rim) * barkTex;
+        }
+      }
+    }
+  }
+
+  buildLushSubpixelCanopy() {
+    const N = GRID_W * GRID_H;
+    const rng = mulberry32(305);
+    const density = new Float32Array(N);
+    const sunExposure = new Float32Array(N);
+
+    const anchors = [
+      [2, 4, 13], [14, 5, 14], [26, 4, 14], [38, 5, 14], [52, 4, 13],
+      [66, 3, 13], [80, 3, 13], [94, 4, 14], [108, 5, 14], [122, 7, 15],
+      [136, 9, 15], [150, 11, 14], [158, 13, 12],
+      [6, 15, 13], [20, 16, 14], [34, 15, 13], [48, 14, 12], [62, 12, 11],
+      [76, 11, 10], [90, 11, 11], [104, 14, 13], [118, 17, 14], [132, 19, 15],
+      [146, 21, 14], [157, 23, 12],
+      [5, 26, 11], [17, 25, 11], [28, 24, 9],
+      [116, 27, 11], [129, 30, 13], [142, 32, 14], [154, 35, 12],
+      [126, 41, 11], [139, 43, 12], [151, 46, 11], [145, 54, 9]
+    ];
+
+    for (const [ax, ay, rad] of anchors) {
+      for (let k = 0; k < 65; k++) {
+        const ox = randNormal(rng, ax, rad * 0.56);
+        const oy = randNormal(rng, ay + 0.4, rad * 0.42);
+        const subR = 2.2 + rng() * 2.0;
+        const xMin = Math.max(0, Math.floor(ox - subR - 1));
+        const xMax = Math.min(GRID_W - 1, Math.ceil(ox + subR + 1));
+        const yMin = Math.max(0, Math.floor(oy - subR - 1));
+        const yMax = Math.min(GRID_H - 1, Math.ceil(oy + subR + 1));
+
+        const litBias = clamp(0.55 - (ox - ax) / (rad * 1.4) - (oy - ay) / (rad * 1.2), 0.0, 1.0);
+
+        for (let y = yMin; y <= yMax; y++) {
+          for (let x = xMin; x <= xMax; x++) {
+            const dx = (x - ox) / subR;
+            const dy = (y - oy) / (subR * 0.85);
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 1.0) {
+              const blob = 1.0 - d2;
+              const idx = y * GRID_W + x;
+              if (blob > density[idx]) density[idx] = blob;
+              const expVal = blob * litBias;
+              if (expVal > sunExposure[idx]) sunExposure[idx] = expVal;
+            }
+          }
+        }
+      }
+    }
+
+    this.canopyDensity = new Float32Array(N);
+    this.canopyLit = new Float32Array(N);
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        const idx = y * GRID_W + x;
+        const edgeDetail = valueNoise2D(x * 0.55, y * 0.55) * 0.28 + this.h2[idx] * 0.14;
+        const dVal = density[idx] + (density[idx] > 0.08 ? edgeDetail : 0.0) - 0.14;
+        this.canopyDensity[idx] = clamp(dVal, 0.0, 1.2);
+        this.canopyLit[idx] = clamp(sunExposure[idx] + valueNoise2D(x * 0.45 + 9.0, y * 0.45) * 0.35, 0.0, 1.0);
+      }
+    }
+
+    this.trunkShadowMap = new Float32Array(N);
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        let shd = 0.0;
+        for (let step = 1; step < 22; step++) {
+          const sx = clamp(Math.round(x - step * 1.35), 0, GRID_W - 1);
+          const sy = clamp(Math.round(y - step * 1.85), 0, GRID_H - 1);
+          shd += this.wood[sy * GRID_W + sx] * Math.exp(-step * 0.10);
+        }
+        this.trunkShadowMap[y * GRID_W + x] = clamp(shd / 3.4, 0.0, 1.0);
+      }
+    }
+  }
+}
+
+// ==============================================================================
+// PART 2: EKOSISTEM, KOMOREBI FOLIAGE BOKEH, LED BLOOM & WEB MAIN LOOP
+// ==============================================================================
+class Ecosystem {
+  constructor() {
+    const rng = mulberry32(2026);
+    this.leaves = [];
+    for (let i = 0; i < 115; i++) {
+      this.leaves.push({
+        x: rng() * GRID_W,
+        y: rng() * GRID_H,
+        vx: -0.24 + rng() * 0.32,
+        vy: 0.26 + rng() * 0.36,
+        phase: rng() * TAU,
+        tone: 1 + Math.floor(rng() * 3),
+        big: rng() > 0.62
+      });
+    }
+
+    this.snow = [];
+    for (let i = 0; i < 110; i++) {
+      this.snow.push({
+        x: rng() * GRID_W,
+        y: rng() * GRID_H,
+        vy: 0.22 + rng() * 0.28,
+        phase: rng() * TAU
+      });
+    }
+
+    this.butterflies = [
+      { cx: 32.0, cy: 107.0, rx: 14.0, ry: 5.0, spd: 1.35, ph: 0.3, col: [0.98, 0.86, 0.24] },
+      { cx: 58.0, cy: 112.0, rx: 12.0, ry: 4.5, spd: 1.65, ph: 1.8, col: [1.00, 0.60, 0.20] },
+      { cx: 96.0, cy: 106.0, rx: 15.0, ry: 5.5, spd: 1.25, ph: 3.1, col: [0.96, 0.98, 1.00] },
+      { cx: 116.0, cy: 113.0, rx: 11.0, ry: 4.0, spd: 1.80, ph: 4.4, col: [0.98, 0.82, 0.30] },
+      { cx: 20.0, cy: 115.0, rx: 10.0, ry: 4.2, spd: 1.50, ph: 2.5, col: [0.88, 0.96, 1.00] },
+      { cx: 76.0, cy: 116.0, rx: 13.0, ry: 3.8, spd: 1.45, ph: 5.2, col: [1.00, 0.72, 0.26] }
+    ];
+
+    this.dragonflies = [
+      { cx: 44.0, cy: 84.0, rx: 22.0, ry: 4.0, spd: 2.3, ph: 0.7, col: [0.24, 0.86, 0.96] },
+      { cx: 68.0, cy: 89.0, rx: 18.0, ry: 3.5, spd: 2.7, ph: 2.4, col: [0.38, 0.94, 0.68] },
+      { cx: 26.0, cy: 92.0, rx: 16.0, ry: 3.2, spd: 2.5, ph: 4.1, col: [0.30, 0.78, 1.00] },
+      { cx: 104.0, cy: 96.0, rx: 15.0, ry: 3.8, spd: 2.2, ph: 1.3, col: [0.96, 0.46, 0.36] }
+    ];
+
+    this.fishTimer = 0.6;
+    this.fishActive = false;
+    this.fishT = 0.0;
+    this.fishX0 = 42.0;
+    this.fishY0 = 84.0;
+    this.fishDir = 1.0;
+    this.ripples = [];
+    this.splashes = [];
+  }
+
+  spawnSplash(x, y) {
+    this.ripples.push({ x, y, age: 0.0 });
+    for (let i = 0; i < 9; i++) {
+      this.splashes.push({
+        x: x + (Math.random() * 4.0 - 2.0),
+        y: y,
+        vx: Math.random() * 1.9 - 0.95,
+        vy: -1.95 + Math.random() * 1.1,
+        age: 0.0
+      });
+    }
+  }
+
+  update(dt, t, w, leafAmt, snowAmt) {
+    const breeze = wind(t);
+
+    const leafProb = clamp(w[1] * 1.0 + (1.0 - leafAmt) * 0.90 + w[0] * 0.10, 0.0, 1.0);
+    const activeLeaves = Math.floor(this.leaves.length * leafProb);
+    for (let i = 0; i < activeLeaves; i++) {
+      const lf = this.leaves[i];
+      lf.x += lf.vx + breeze * 0.25 + Math.sin(t * 2.8 + lf.phase) * 0.35;
+      lf.y += lf.vy;
+      if (lf.y >= GRID_H || lf.x < -2 || lf.x >= GRID_W + 2) {
+        lf.x = 4 + Math.random() * (GRID_W - 6);
+        lf.y = -6 + Math.random() * 32;
+      }
+    }
+
+    const activeSnow = Math.floor(this.snow.length * snowAmt);
+    for (let i = 0; i < activeSnow; i++) {
+      const sn = this.snow[i];
+      sn.x += breeze * 0.18 + Math.sin(t * 2.0 + sn.phase) * 0.25;
+      sn.y += sn.vy;
+      if (sn.y >= GRID_H) {
+        sn.y = -6 + Math.random() * 11;
+        sn.x = Math.random() * GRID_W;
+      }
+      sn.x = ((sn.x % GRID_W) + GRID_W) % GRID_W;
+    }
+
+    if (w[2] < 0.55) {
+      if (!this.fishActive) {
+        this.fishTimer -= dt;
+        if (this.fishTimer <= 0.0) {
+          this.fishActive = true;
+          this.fishT = 0.0;
+          this.fishX0 = 24.0 + Math.random() * 38.0;
+          this.fishY0 = 80.0 + Math.random() * 8.0;
+          this.fishDir = Math.random() > 0.45 ? 1.0 : -1.0;
+          this.spawnSplash(this.fishX0, this.fishY0);
+        }
+      } else {
+        this.fishT += dt * 1.25;
+        if (this.fishT >= 1.0) {
+          const landX = this.fishX0 + this.fishDir * 22.0;
+          this.spawnSplash(landX, this.fishY0);
+          this.fishActive = false;
+          this.fishTimer = 1.5 + Math.random() * 1.5;
+        }
+      }
+    }
+
+    for (const rp of this.ripples) rp.age += dt;
+    this.ripples = this.ripples.filter(rp => rp.age < 3.0);
+
+    for (const sp of this.splashes) {
+      sp.x += sp.vx;
+      sp.y += sp.vy;
+      sp.vy += 0.16;
+      sp.age += dt;
+    }
+    this.splashes = this.splashes.filter(sp => sp.age < 0.65);
+
+    return { activeLeaves, activeSnow };
+  }
+}
+
+function setPixel(canvas, x, y, col) {
+  if (x >= 0 && x < GRID_W && y >= 0 && y < GRID_H) {
+    const p = (y * GRID_W + x) * 3;
+    canvas[p] = col[0];
+    canvas[p + 1] = col[1];
+    canvas[p + 2] = col[2];
+  }
+}
+
+function addPixel(canvas, x, y, col, strength) {
+  if (x >= 0 && x < GRID_W && y >= 0 && y < GRID_H) {
+    const p = (y * GRID_W + x) * 3;
+    canvas[p] += col[0] * strength;
+    canvas[p + 1] += col[1] * strength;
+    canvas[p + 2] += col[2] * strength;
+  }
+}
+
+function drawLargeFish(canvas, fx, fy, dInt, ft, t) {
+  const slope = Math.cos(ft * Math.PI);
+  const dyHead = slope > 0.35 ? -1 : (slope < -0.35 ? 1 : 0);
+  const dyTail = -dyHead;
+  const flap = Math.floor(t * 22) % 2 === 0 ? 1 : 0;
+
+  const pixels = [
+    [fx + dInt * 2, fy + dyHead, [0.92, 0.96, 1.00]],
+    [fx + dInt,     fy,          [0.86, 0.92, 0.98]],
+    [fx + dInt,     fy + 1,      [0.68, 0.79, 0.88]],
+    [fx,            fy - 1,      [0.48, 0.60, 0.72]],
+    [fx,            fy,          [0.90, 0.95, 1.00]],
+    [fx,            fy + 1,      [0.70, 0.81, 0.90]],
+    [fx - dInt,     fy,          [0.76, 0.86, 0.94]],
+    [fx - dInt,     fy + 1,      [0.56, 0.68, 0.78]],
+    [fx - dInt * 2, fy + dyTail, [0.62, 0.74, 0.84]],
+    [fx,            fy - 2,              [0.52, 0.66, 0.78]],
+    [fx - dInt * 3, fy + dyTail - 1,     [0.50, 0.62, 0.74]],
+    [fx - dInt * 3, fy + dyTail + flap,  [0.58, 0.70, 0.82]]
+  ];
+
+  for (const [px, py, col] of pixels) {
+    setPixel(canvas, px, py, col);
+  }
+}
+
+const dynLeafShadowBuf = new Float32Array(GRID_W * GRID_H);
+
+function renderFrame(canvas, scene, eco, t, dt) {
+  const { w, idx: seasonIdx } = seasons(t);
+  const leafAmt = leafage(t);
+  const snowAmt = snowfall(t);
+  const breeze = wind(t);
+
+  const cSkyTop = blend(w, SKY_TOP);
+  const cSkyHor = blend(w, SKY_HOR);
+  const cFarTree = blend(w, FAR_TREE);
+  const cWatFar = blend(w, WATER_FAR);
+  const cWatNear = blend(w, WATER_NEAR);
+  const cGrsSun = blend(w, GRASS_SUN);
+  const cGrsShd = blend(w, GRASS_SHADE);
+  const cGrsEdg = blend(w, GRASS_EDGE);
+
+  const cLeafPal = [0, 1, 2, 3].map(lv => [
+    w[0] * LEAF_PAL[0][lv][0] + w[1] * LEAF_PAL[1][lv][0] + w[2] * LEAF_PAL[2][lv][0],
+    w[0] * LEAF_PAL[0][lv][1] + w[1] * LEAF_PAL[1][lv][1] + w[2] * LEAF_PAL[2][lv][1],
+    w[0] * LEAF_PAL[0][lv][2] + w[1] * LEAF_PAL[1][lv][2] + w[2] * LEAF_PAL[2][lv][2]
+  ]);
+
+  const densityThresh = 0.24 + (1.0 - leafAmt) * 0.95;
+  const sunDrift = Math.sin(t * 0.75) * 2.5 + breeze * 1.8;
+  let sparkleCount = 0;
+
+  // 1. LANGIT CERAH & SILUET HUTAN JAUH
+  for (let y = 0; y < FAR; y++) {
+    const skyT = clamp(y / FAR, 0.0, 1.0);
+    const rSky = cSkyTop[0] * (1.0 - skyT) + cSkyHor[0] * skyT;
+    const gSky = cSkyTop[1] * (1.0 - skyT) + cSkyHor[1] * skyT;
+    const bSky = cSkyTop[2] * (1.0 - skyT) + cSkyHor[2] * skyT;
+
+    for (let x = 0; x < GRID_W; x++) {
+      const idx = y * GRID_W + x;
+      const p = idx * 3;
+      const farRidge = FAR - (7.0 + 2.5 * Math.sin(x * 0.09 + 0.5) + 1.8 * Math.cos(x * 0.21));
+      if (y >= farRidge) {
+        const shade = 0.85 + 0.25 * scene.h2[idx];
+        canvas[p] = cFarTree[0] * shade;
+        canvas[p + 1] = cFarTree[1] * shade;
+        canvas[p + 2] = cFarTree[2] * shade;
+      } else {
+        canvas[p] = rSky;
+        canvas[p + 1] = gSky;
+        canvas[p + 2] = bSky;
+      }
+    }
+  }
+
+  // 2. AIR DANAU CERAH + PANTULAN MATAHARI + SHADOW DAUN DI TANAH
+  for (let y = Math.floor(FAR); y < GRID_H; y++) {
+    const normY = clamp((y - FAR) / (NEAR - FAR), 0.0, 1.0);
+    const perspDepth = Math.pow(normY, 0.72);
+    const fresnel = Math.pow(1.0 - normY, 2.2) * 0.36;
+
+    const wBaseR = (cWatFar[0] * (1.0 - perspDepth) + cWatNear[0] * perspDepth) * (1.0 - fresnel) + cSkyHor[0] * fresnel;
+    const wBaseG = (cWatFar[1] * (1.0 - perspDepth) + cWatNear[1] * perspDepth) * (1.0 - fresnel) + cSkyHor[1] * fresnel;
+    const wBaseB = (cWatFar[2] * (1.0 - perspDepth) + cWatNear[2] * perspDepth) * (1.0 - fresnel) + cSkyHor[2] * fresnel;
+
+    for (let x = 0; x < GRID_W; x++) {
+      const idx = y * GRID_W + x;
+      const p = idx * 3;
+      const shoreY = scene.shore[x];
+
+      const gustX = breeze * 1.15 + Math.sin(y * 0.14 + t * 2.1 + x * 0.04) * 0.55 + Math.cos(x * 0.09 - t * 1.6) * 0.30;
+      const gustY = Math.cos(x * 0.11 + t * 1.8) * 0.32 + Math.sin(y * 0.16 - t * 1.4) * 0.22;
+
+      const projX = x - 36.0 - (y - 85.0) * 0.42 - gustX * 1.35;
+      const projY = clamp((y - 88.0) * 0.85 + 6.0 - gustY * 1.15, 0.0, 46.0);
+      const shdCanopy = sampleBilinear(scene.canopyDensity, projX, projY);
+      const shdGrain = sampleBilinear(scene.leafGrain, projX, projY);
+      const env = clamp((x - 22.0) / 28.0, 0.0, 1.0);
+      const dynLeafShd = clamp((shdCanopy - shdGrain * 0.16 - densityThresh + 0.18) * 1.85, 0.0, 1.0) * env * (0.20 + 0.80 * leafAmt);
+      dynLeafShadowBuf[idx] = dynLeafShd;
+
+      if (y < shoreY) {
+        const w1 = Math.sin(y * 0.75 + t * 2.2 + Math.sin(x * 0.09 + t * 0.8) * 2.1);
+        const w2 = Math.cos(y * 1.25 - t * 1.7 + x * 0.14 + Math.cos(y * 0.4 - t) * 1.4);
+        const w3 = valueNoise2D(x * 0.28 + t * 0.55, y * 0.65 - t * 0.85) * 2.0 - 1.0;
+        const waveH = w1 * 0.48 + w2 * 0.32 + w3 * 0.20;
+
+        let r = wBaseR + waveH * 0.030;
+        let g = wBaseG + waveH * 0.030;
+        let b = wBaseB + waveH * 0.030;
+
+        if (y < FAR + 11.0) {
+          const reflY = clamp(Math.floor(FAR - (y - FAR) * 0.75 + waveH * 1.6), 0, GRID_H - 1);
+          const reflX = clamp(Math.floor(x + waveH * 1.2), 0, GRID_W - 1);
+          const rp = (reflY * GRID_W + reflX) * 3;
+          const rFade = clamp(1.0 - (y - FAR) / 11.0, 0.0, 1.0) * 0.30;
+          r = r * (1.0 - rFade) + canvas[rp] * rFade;
+          g = g * (1.0 - rFade) + canvas[rp + 1] * rFade;
+          b = b * (1.0 - rFade) + canvas[rp + 2] * rFade;
+        }
+
+        const sunAxis = 48.0 + sunDrift + (y - FAR) * 0.22 + waveH * 2.4;
+        const sunEnv = Math.exp(-0.0020 * (x - sunAxis) * (x - sunAxis)) * Math.exp(-0.014 * (y - 79.0) * (y - 79.0));
+        const glint = Math.pow(clamp(waveH * 0.75 + 0.45, 0.0, 1.0), 1.8);
+        const flicker = 0.78 + 0.22 * Math.sin(t * 2.4 + x * 0.12 - y * 0.18);
+        const sunGlare = sunEnv * (0.30 + 0.70 * glint) * flicker * (0.48 - 0.24 * snowAmt);
+
+        r += SPARK_COL[0] * sunGlare;
+        g += SPARK_COL[1] * sunGlare;
+        b += SPARK_COL[2] * sunGlare;
+
+        if (sunEnv > 0.32 && waveH > 0.62 && snowAmt < 0.65) {
+          sparkleCount++;
+          r = r * 0.30 + SPARK_COL[0] * 0.70;
+          g = g * 0.30 + SPARK_COL[1] * 0.70;
+          b = b * 0.30 + SPARK_COL[2] * 0.70;
+        }
+
+        for (const rp of eco.ripples) {
+          const rad1 = rp.age * 9.5;
+          const rad2 = Math.max(0.0, (rp.age - 0.25) * 8.5);
+          const fade = Math.max(0.0, 1.0 - rp.age / 3.0);
+          const dxE = (x - rp.x) * 0.55;
+          const dyE = (y - rp.y) * 1.65;
+          const distEl = Math.sqrt(dxE * dxE + dyE * dyE);
+          const ring = (Math.exp(-((distEl - rad1) ** 2) * 1.4) + 0.65 * Math.exp(-((distEl - rad2) ** 2) * 1.7)) * fade * 0.28;
+          r += SPARK_COL[0] * ring;
+          g += SPARK_COL[1] * ring;
+          b += SPARK_COL[2] * ring;
+        }
+
+        canvas[p] = r;
+        canvas[p + 1] = g;
+        canvas[p + 2] = b;
+      } else {
+        const treeRightShd = clamp((x - 102.0) / 48.0, 0.0, 0.76);
+        const totShd = clamp(dynLeafShd * 0.76 + scene.trunkShadowMap[idx] * 0.52 + treeRightShd, 0.0, 1.0);
+        const tex = 0.90 + 0.20 * scene.h3[idx];
+
+        let r = (cGrsSun[0] * (1.0 - totShd) + cGrsShd[0] * totShd) * tex;
+        let g = (cGrsSun[1] * (1.0 - totShd) + cGrsShd[1] * totShd) * tex;
+        let b = (cGrsSun[2] * (1.0 - totShd) + cGrsShd[2] * totShd) * tex;
+
+        if (y < shoreY + 2.5) {
+          const edgFactor = 1.0 - totShd * 0.45;
+          r = cGrsEdg[0] * edgFactor;
+          g = cGrsEdg[1] * edgFactor;
+          b = cGrsEdg[2] * edgFactor;
+        }
+
+        canvas[p] = r;
+        canvas[p + 1] = g;
+        canvas[p + 2] = b;
+      }
+    }
+  }
+
+  for (let y = 0; y < Math.floor(FAR); y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const idx = y * GRID_W + x;
+      const gustX = breeze * 1.15 + Math.sin(y * 0.14 + t * 2.1 + x * 0.04) * 0.55 + Math.cos(x * 0.09 - t * 1.6) * 0.30;
+      const gustY = Math.cos(x * 0.11 + t * 1.8) * 0.32 + Math.sin(y * 0.16 - t * 1.4) * 0.22;
+      const projX = x - 36.0 - (y - 85.0) * 0.42 - gustX * 1.35;
+      const projY = clamp((y - 88.0) * 0.85 + 6.0 - gustY * 1.15, 0.0, 46.0);
+      const shdCanopy = sampleBilinear(scene.canopyDensity, projX, projY);
+      const shdGrain = sampleBilinear(scene.leafGrain, projX, projY);
+      const env = clamp((x - 22.0) / 28.0, 0.0, 1.0);
+      dynLeafShadowBuf[idx] = clamp((shdCanopy - shdGrain * 0.16 - densityThresh + 0.18) * 1.85, 0.0, 1.0) * env * (0.20 + 0.80 * leafAmt);
+    }
+  }
+
+  // 3. IKAN BESAR & CIPRATAN AIR
+  if (eco.fishActive) {
+    const ft = eco.fishT;
+    const fx = Math.round(eco.fishX0 + eco.fishDir * 22.0 * ft);
+    const fy = Math.round(eco.fishY0 - Math.sin(ft * Math.PI) * 15.0);
+    drawLargeFish(canvas, fx, fy, Math.trunc(eco.fishDir), ft, t);
+  }
+
+  for (const sp of eco.splashes) {
+    setPixel(canvas, Math.round(sp.x), Math.round(sp.y), [
+      SPARK_COL[0] * 0.92, SPARK_COL[1] * 0.92, SPARK_COL[2] * 0.92
+    ]);
+  }
+
+  // 4. BATANG POHON ORGANIK + SHADOW DAUN + SALJU
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const idx = y * GRID_W + x;
+      if (scene.wood[idx]) {
+        const gustX = breeze * 1.15 + Math.sin(y * 0.14 + t * 2.1 + x * 0.04) * 0.55;
+        const gustY = Math.cos(x * 0.11 + t * 1.8) * 0.32;
+        const barkShd = sampleBilinear(scene.canopyDensity, x - 12.0 - gustX, clamp(y - 18.0 - gustY, 0.0, 48.0));
+        const wShd = 1.0 - clamp(barkShd * leafAmt * 0.54, 0.0, 0.54);
+
+        const p = idx * 3;
+        let r = scene.barkCol[p] * wShd;
+        let g = scene.barkCol[p + 1] * wShd;
+        let b = scene.barkCol[p + 2] * wShd;
+
+        if (snowAmt > 0.05 && y < 65 && y > 0 && !scene.wood[(y - 1) * GRID_W + x]) {
+          const sMix = snowAmt * 0.92;
+          r = r * (1.0 - sMix) + SNOW_LIT[0] * sMix;
+          g = g * (1.0 - sMix) + SNOW_LIT[1] * sMix;
+          b = b * (1.0 - sMix) + SNOW_LIT[2] * sMix;
+        }
+        canvas[p] = r;
+        canvas[p + 1] = g;
+        canvas[p + 2] = b;
+      }
+    }
+  }
+
+  // 5. AYUNAN & SHADOW AYUNAN
+  const swingAngle = 4.2 * Math.sin(TAU * (t / SWING_PERIOD));
+  const angRad = (swingAngle * Math.PI) / 180.0;
+  const pivotY = 25.0;
+  const ropeLen = SEAT_Y - pivotY;
+  const dxSwing = Math.sin(angRad) * ropeLen;
+  const dySwing = Math.cos(angRad) * ropeLen;
+
+  const sySeat = Math.round(pivotY + dySwing);
+  const sx0 = Math.round(ROPES[0] - 3.0 + dxSwing);
+  const sx1 = Math.round(ROPES[1] + 4.0 + dxSwing);
+
+  const shdOffsetX = 6.0 + dxSwing * 0.35;
+  const shdYCenter = sySeat + 11;
+  const shdX0 = Math.round(sx0 + shdOffsetX);
+  const shdX1 = Math.round(sx1 + shdOffsetX);
+
+  for (let dyS = -1; dyS <= 1; dyS++) {
+    const pyS = shdYCenter + dyS;
+    if (pyS >= 0 && pyS < GRID_H) {
+      const alphaS = dyS === 0 ? 0.32 : 0.16;
+      for (let pxS = Math.max(0, shdX0); pxS < Math.min(GRID_W, shdX1); pxS++) {
+        const p = (pyS * GRID_W + pxS) * 3;
+        canvas[p] *= (1.0 - alphaS);
+        canvas[p + 1] *= (1.0 - alphaS);
+        canvas[p + 2] *= (1.0 - alphaS);
+      }
+    }
+  }
+
+  for (const rxBase of ROPES) {
+    for (let step = 8; step < 22; step++) {
+      const pxR = Math.round(rxBase + shdOffsetX + (step - 14) * 0.25);
+      const pyR = shdYCenter - (22 - step);
+      if (pxR >= 0 && pxR < GRID_W && pyR >= 0 && pyR < GRID_H) {
+        const p = (pyR * GRID_W + pxR) * 3;
+        canvas[p] *= 0.88;
+        canvas[p + 1] *= 0.88;
+        canvas[p + 2] *= 0.88;
+      }
+    }
+  }
+
+  for (let idxR = 0; idxR < ROPES.length; idxR++) {
+    const rxBase = ROPES[idxR];
+    const rCol = idxR === 0 ? ROPE_LIT : ROPE_SHD;
+    const steps = Math.floor(ropeLen * 1.5);
+    for (let step = 0; step < steps; step++) {
+      const frac = step / steps;
+      const ix = Math.round(rxBase + dxSwing * frac);
+      const iy = Math.round(pivotY + dySwing * frac);
+      if (ix >= 0 && ix < GRID_W && iy >= 0 && iy < GRID_H) {
+        const p = (iy * GRID_W + ix) * 3;
+        canvas[p] = canvas[p] * 0.2 + rCol[0] * 0.8;
+        canvas[p + 1] = canvas[p + 1] * 0.2 + rCol[1] * 0.8;
+        canvas[p + 2] = canvas[p + 2] * 0.2 + rCol[2] * 0.8;
+      }
+    }
+  }
+
+  if (sySeat >= 0 && sySeat < GRID_H - 1) {
+    const topSeat = [
+      SEAT_COL[0] * (1.0 - snowAmt * 0.92) + SNOW_LIT[0] * (snowAmt * 0.92),
+      SEAT_COL[1] * (1.0 - snowAmt * 0.92) + SNOW_LIT[1] * (snowAmt * 0.92),
+      SEAT_COL[2] * (1.0 - snowAmt * 0.92) + SNOW_LIT[2] * (snowAmt * 0.92)
+    ];
+    const botSeat = [SEAT_COL[0] * 0.62, SEAT_COL[1] * 0.62, SEAT_COL[2] * 0.62];
+    for (let sx = Math.max(0, sx0); sx < Math.min(GRID_W, sx1); sx++) {
+      setPixel(canvas, sx, sySeat, topSeat);
+      setPixel(canvas, sx, sySeat + 1, botSeat);
+    }
+  }
+
+  // 6. KANOPI DAUN RIMBUN 4-TINGKAT + EFEK KOMOREBI
+  if (leafAmt > 0.005) {
+    const komorebiStrength = leafAmt * (1.0 - snowAmt * 0.65);
+
+    for (let y = 0; y < 72; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        const gustX = breeze * 1.15 + Math.sin(y * 0.14 + t * 2.1 + x * 0.04) * 0.55 + Math.cos(x * 0.09 - t * 1.6) * 0.30;
+        const gustY = Math.cos(x * 0.11 + t * 1.8) * 0.32 + Math.sin(y * 0.16 - t * 1.4) * 0.22;
+        const sx = x - gustX;
+        const sy = y - gustY;
+
+        const dynDens = sampleBilinear(scene.canopyDensity, sx, sy);
+        if (dynDens <= 0.01) continue;
+
+        const dynGrain = sampleBilinear(scene.leafGrain, sx, sy);
+        const netDens = dynDens - dynGrain * 0.14;
+
+        if (netDens > densityThresh) {
+          const dynLit = sampleBilinear(scene.canopyLit, sx, sy);
+          const shadeScore = dynLit * 0.68 + dynDens * 0.22 + dynGrain * 0.24 - 0.16;
+          const lv = clamp(Math.floor(shadeScore * 4.0), 0, 3);
+          setPixel(canvas, x, y, cLeafPal[lv]);
+
+          const gapZone = Math.exp(-((netDens - (densityThresh + 0.16)) ** 2) * 42.0);
+          const shimmerWave = Math.sin(x * 0.42 + y * 0.36 + t * 3.1) * Math.cos(x * 0.28 - y * 0.48 - t * 2.3);
+          const sparkleNoise = valueNoise2D(sx * 0.85 + t * 0.6, sy * 0.85 - t * 0.45);
+
+          if (gapZone > 0.35 && shimmerWave > 0.38 && sparkleNoise > 0.56) {
+            const kGlow = (shimmerWave - 0.38) * (sparkleNoise - 0.56) * 6.5 * gapZone * komorebiStrength;
+            addPixel(canvas, x, y, KOMOREBI_COL, clamp(kGlow, 0.0, 0.85));
+            addPixel(canvas, x + 1, y, KOMOREBI_COL, clamp(kGlow * 0.35, 0.0, 0.30));
+          }
+        }
+      }
+    }
+  }
+
+  // 7. CAHAYA MATAHARI ORGANIK MENEMBUS CELAH DAUN (SUNBEAMS)
+  const raySway = breeze * 2.2 + Math.sin(t * 1.15) * 1.6;
+  const f1 = 0.85 + 0.15 * Math.sin(t * 1.7);
+  const f2 = 0.85 + 0.15 * Math.cos(t * 1.3 + 1.1);
+  const f3 = 0.85 + 0.15 * Math.sin(t * 1.5 + 2.4);
+  const beamStrength = 0.18 - 0.08 * snowAmt;
+
+  for (let y = 0; y < GRID_H; y++) {
+    const vFade = clamp(1.04 - (y / GRID_H) * 0.80, 0.0, 1.0);
+    if (vFade <= 0.0) continue;
+
+    for (let x = 0; x < GRID_W; x++) {
+      const idx = y * GRID_W + x;
+      const beamCoord = (x - 46.0 - raySway) - (y * 0.46);
+      const beamWave = 0.82 + 0.18 * Math.sin(y * 0.18 - t * 1.4 + x * 0.08);
+      const ray1 = Math.exp(-0.0022 * beamCoord * beamCoord) * f1;
+      const ray2 = 0.72 * Math.exp(-0.0042 * (beamCoord - 21.0) * (beamCoord - 21.0)) * f2;
+      const ray3 = 0.58 * Math.exp(-0.0050 * (beamCoord + 17.0) * (beamCoord + 17.0)) * f3;
+
+      const canopyGap = 1.0 - dynLeafShadowBuf[idx] * 0.78;
+      const intensity = (ray1 + ray2 + ray3) * beamWave * canopyGap * vFade * beamStrength;
+
+      const p = idx * 3;
+      canvas[p] += BEAM_COL[0] * intensity;
+      canvas[p + 1] += BEAM_COL[1] * intensity;
+      canvas[p + 2] += BEAM_COL[2] * intensity;
+    }
+  }
+
+  // 8. PARTIKEL EKOSISTEM (KUPU-KUPU, CAPUNG, DAUN GUGUR, SALJU)
+  const { activeLeaves, activeSnow } = eco.update(dt, t, w, leafAmt, snowAmt);
+
+  if (w[0] + w[1] * 0.45 > 0.35) {
+    const flap = Math.floor(t * 16) % 2 === 0 ? 1 : 0;
+    for (const bf of eco.butterflies) {
+      const bx = Math.round(bf.cx + Math.cos(t * bf.spd + bf.ph) * bf.rx);
+      const by = Math.round(bf.cy + Math.sin(t * bf.spd * 1.7 + bf.ph) * bf.ry);
+      setPixel(canvas, bx, by, bf.col);
+      setPixel(canvas, bx + 1, by - flap, bf.col);
+      if (flap === 0) setPixel(canvas, bx - 1, by - 1, bf.col);
+    }
+
+    const buzz = Math.floor(t * 28) % 2 === 0 ? 1 : 0;
+    for (const df of eco.dragonflies) {
+      const dx = Math.round(df.cx + Math.sin(t * df.spd + df.ph) * df.rx);
+      const dy = Math.round(df.cy + Math.cos(t * df.spd * 2.1 + df.ph) * df.ry);
+      setPixel(canvas, dx, dy, df.col);
+      setPixel(canvas, dx + 1, dy, df.col);
+      setPixel(canvas, dx - 1, dy, [0.28, 0.36, 0.42]);
+      setPixel(canvas, dx + buzz, dy - 1, [0.92, 0.96, 1.00]);
+    }
+  }
+
+  for (let i = 0; i < activeLeaves; i++) {
+    const lf = eco.leaves[i];
+    const ix = Math.floor(lf.x);
+    const iy = Math.floor(lf.y);
+    setPixel(canvas, ix, iy, cLeafPal[lf.tone]);
+    if (lf.big) setPixel(canvas, ix + 1, iy, cLeafPal[Math.max(0, lf.tone - 1)]);
+  }
+
+  for (let i = 0; i < activeSnow; i++) {
+    const sn = eco.snow[i];
+    setPixel(canvas, Math.floor(sn.x), Math.floor(sn.y), SNOW_LIT);
+  }
+
+  return { seasonIdx, sparkleCount, activeLeaves, activeSnow, swingAngle };
+}
+
+// ==============================================================================
+// PART 3: LED MATRIX MASK, LIVE CODE PANEL & ANIMATION LOOP
+// ==============================================================================
+const LIVE_CODE_LINES = [
+  "lakeside-pixel-art-by.hanpen",
+  "def wind(t):",
+  "    return 0.75 * sin(TAU * t / 7.6 + 0.5) + 0.35 * sin(TAU * t / 3.4)",
+  "",
+  "def render_komorebi_foliage(canopy_density, XX, YY, t):",
+  "    gap_zone = exp(-((net_dens - (thresh + 0.16))**2) * 42.0)",
+  "    shimmer = sin(XX * 0.42 + YY * 0.36 + t * 3.1) * cos(XX * 0.28 - t * 2.3)",
+  "    canvas[leaf_gaps] += KOMOREBI_COL * clamp(shimmer * gap_zone, 0, 0.85)",
+  "",
+  "def realistic_water(XX, YY, t):",
+  "    w1 = sin(YY * 0.75 + t * 2.2 + sin(XX * 0.09 + t * 0.8) * 2.1)",
+  "    w2 = cos(YY * 1.25 - t * 1.7 + XX * 0.14)",
+  "    return fresnel_sky + multi_octave_glints + synced_sun_beams",
+  "",
+  "def synced_ground_leaf_shadow(canopy_density, XX, YY, gust_x, gust_y):",
+  "    proj_x = XX - 36.0 - (YY - 85.0) * 0.42 - gust_x * 1.35",
+  "    proj_y = np.clip((YY - 88.0) * 0.85 + 6.0 - gust_y * 1.15, 0.0, 46.0)",
+  "    return sample_bilinear(canopy_density, proj_x, proj_y)"
+];
+
+function buildLedDotMask() {
+  const mask = new Float32Array(SCENE_W * SCENE_H);
+  const center = (DOT_PITCH - 1) / 2.0;
+  const denom = DOT_PITCH * 0.64;
+
+  const cell = new Float32Array(DOT_PITCH * DOT_PITCH);
+  for (let y = 0; y < DOT_PITCH; y++) {
+    for (let x = 0; x < DOT_PITCH; x++) {
+      const dist = Math.sqrt((x - center) ** 2 + (y - center) ** 2);
+      cell[y * DOT_PITCH + x] = clamp(1.12 - (dist / denom) ** 2, 0.18, 1.00);
+    }
+  }
+
+  for (let sy = 0; sy < SCENE_H; sy++) {
+    const cy = sy % DOT_PITCH;
+    for (let sx = 0; sx < SCENE_W; sx++) {
+      const cx = sx % DOT_PITCH;
+      mask[sy * SCENE_W + sx] = cell[cy * DOT_PITCH + cx];
+    }
+  }
+  return mask;
+}
+
+function drawLiveCodePanel(ctx, t, seasonIdx, sparkles, leaves, snow, swingDeg) {
+  ctx.fillStyle = "#0e1012";
+  ctx.fillRect(0, SCENE_H, SCREEN_W, CODE_H);
+
+  ctx.strokeStyle = "#24282c";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, SCENE_H + 0.5);
+  ctx.lineTo(SCREEN_W, SCENE_H + 0.5);
+  ctx.stroke();
+
+  const signStr = (swingDeg >= 0 ? "+" : "") + swingDeg.toFixed(1) + "°";
+  const statusLeft = `${SEASON_LABELS[seasonIdx]}    sparkles ${sparkles}    leaves ${leaves}    snow ${snow}    swing ${signStr}`;
+  ctx.font = "bold 13px Consolas, monospace";
+  ctx.fillStyle = "#b4bea2";
+  ctx.fillText(statusLeft, 14, SCENE_H + 20);
+
+  ctx.strokeStyle = "#1c2024";
+  ctx.beginPath();
+  ctx.moveTo(0, SCENE_H + 30.5);
+  ctx.lineTo(SCREEN_W, SCENE_H + 30.5);
+  ctx.stroke();
+
+  ctx.fillStyle = "#9198a0";
+  ctx.fillText("lakeside-seasons", 14, SCENE_H + 49);
+
+  const runInfo = `● running   ${FPS}`;
+  ctx.fillStyle = "#7dc387";
+  const runW = ctx.measureText(runInfo).width;
+  ctx.fillText(runInfo, SCREEN_W - runW - 16, SCENE_H + 49);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, SCENE_H + 54, SCREEN_W, CODE_H - 58);
+  ctx.clip();
+
+  ctx.font = "14px Consolas, monospace";
+  const codeTop = SCENE_H + 72;
+  const lineH = 18;
+  const scrollPx = (t * 14.0) % (LIVE_CODE_LINES.length * lineH);
+  const firstLine = Math.floor(scrollPx / lineH);
+  const offsetY = -(scrollPx % lineH);
+
+  for (let row = 0; row < 10; row++) {
+    const idx = (firstLine + row) % LIVE_CODE_LINES.length;
+    const lineStr = LIVE_CODE_LINES[idx];
+    const yPos = codeTop + row * lineH + offsetY;
+    const trimmed = lineStr.trim();
+
+    if (trimmed.startsWith("#")) {
+      ctx.fillStyle = "#697682";
+    } else if (trimmed.startsWith("def ")) {
+      ctx.fillStyle = "#e1b969";
+    } else if (trimmed.includes("return")) {
+      ctx.fillStyle = "#d77d73";
+    } else {
+      ctx.fillStyle = "#c3cdd2";
+    }
+    ctx.fillText(lineStr, 22, yPos);
+  }
+  ctx.restore();
+}
+
+(function init() {
+  const displayCanvas = document.getElementById("display");
+  const ctx = displayCanvas.getContext("2d", { alpha: false });
+
+  const sceneCanvas = document.createElement("canvas");
+  sceneCanvas.width = SCENE_W;
+  sceneCanvas.height = SCENE_H;
+  const sceneCtx = sceneCanvas.getContext("2d", { alpha: false });
+  const imgData = sceneCtx.createImageData(SCENE_W, SCENE_H);
+  const pixels32 = new Uint32Array(imgData.data.buffer);
+
+  const bloomCanvas = document.createElement("canvas");
+  bloomCanvas.width = GRID_W >> 1;
+  bloomCanvas.height = GRID_H >> 1;
+  const bloomCtx = bloomCanvas.getContext("2d");
+
+  const scene = new Scene();
+  const eco = new Ecosystem();
+  const ledMask = buildLedDotMask();
+  const canvasGrid = new Float32Array(GRID_W * GRID_H * 3);
+
+  const startTime = performance.now();
+  let lastTime = startTime;
+  const frameInterval = 1000 / FPS;
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+
+    const elapsed = now - lastTime;
+    if (elapsed < frameInterval * 0.9) return;
+
+    const dt = Math.min(0.05, elapsed / 1000.0);
+    lastTime = now;
+    const t = (now - startTime) / 1000.0;
+
+    const stats = renderFrame(canvasGrid, scene, eco, t, dt);
+
+    for (let gy = 0; gy < GRID_H; gy++) {
+      const baseSy = gy * DOT_PITCH;
+      for (let gx = 0; gx < GRID_W; gx++) {
+        const gp = (gy * GRID_W + gx) * 3;
+        const rBase = clamp(canvasGrid[gp] * 255.0, 0, 255);
+        const gBase = clamp(canvasGrid[gp + 1] * 255.0, 0, 255);
+        const bBase = clamp(canvasGrid[gp + 2] * 255.0, 0, 255);
+        const baseSx = gx * DOT_PITCH;
+
+        for (let dy = 0; dy < DOT_PITCH; dy++) {
+          const rowOff = (baseSy + dy) * SCENE_W + baseSx;
+          for (let dx = 0; dx < DOT_PITCH; dx++) {
+            const sIdx = rowOff + dx;
+            const m = ledMask[sIdx];
+            const r = (rBase * m) | 0;
+            const g = (gBase * m) | 0;
+            const b = (bBase * m) | 0;
+            pixels32[sIdx] = (255 << 24) | (b << 16) | (g << 8) | r;
+          }
+        }
+      }
+    }
+
+    sceneCtx.putImageData(imgData, 0, 0);
+
+    bloomCtx.drawImage(sceneCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+    sceneCtx.save();
+    sceneCtx.globalCompositeOperation = "lighter";
+    sceneCtx.globalAlpha = 0.42;
+    sceneCtx.drawImage(bloomCanvas, 0, 0, SCENE_W, SCENE_H);
+    sceneCtx.restore();
+
+    ctx.drawImage(sceneCanvas, 0, 0);
+    drawLiveCodePanel(ctx, t, stats.seasonIdx, stats.sparkleCount, stats.activeLeaves, stats.activeSnow, stats.swingAngle);
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
